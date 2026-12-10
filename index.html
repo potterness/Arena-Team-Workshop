@@ -69,7 +69,9 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;margin:0}
 .unit-tile>span,.unit-tile>strong,.unit-tile>small{grid-column:1}
 .roster-sprite{grid-area:1/2/span 3;justify-self:end;align-self:center;width:42px;height:50px;object-fit:contain;image-rendering:pixelated}
 .unit-tile strong,.unit-tile small{overflow:hidden;text-overflow:ellipsis}
-.unit-tile.selected{border-color:var(--accent);background:var(--field)}
+.unit-tile[aria-pressed="false"]{background:#101923}
+.unit-tile[aria-pressed="false"]:hover{background:var(--field)}
+.unit-tile[aria-pressed="true"]{border-color:var(--accent);background:#303944}
 .summary,.innate-panel{background:var(--field)}
 .summary{display:flex;align-items:flex-start;gap:24px;padding:12px 18px;border:1px solid var(--line);border-radius:8px}
 .summary.has-issues{background:#3b2020;border-color:#79413b}
@@ -108,9 +110,14 @@ summary{cursor:pointer}
 @media(max-width:600px){
   .equipment-dialog{height:min(82vh,760px);height:min(82dvh,760px)}
   .equipment-dialog-head{flex:none}
-  .ability-picker .equipment-picker-body{display:grid;grid-template-rows:minmax(0,2fr) minmax(0,3fr);grid-template-columns:minmax(0,1fr)}
-  .ability-picker .ability-preview{grid-row:1;grid-column:1;min-height:0;padding:10px 10px 0}
-  .ability-picker .equipment-options{grid-row:2;grid-column:1}
+  .ability-picker{height:min(94vh,760px);height:min(94dvh,760px);max-height:none}
+  .ability-picker .equipment-picker-body{flex-direction:column}
+  .ability-picker .ability-preview{order:-1;flex:0 1 auto;min-height:0;max-height:65%;padding:8px 10px 4px}
+  .ability-picker .equipment-options{min-height:min(105px,36%)}
+  .ability-preview-card{padding:10px 12px}
+  .ability-preview-card h3{margin:3px 0 6px;font-size:1.15rem}
+  .ability-preview-card dl{gap:3px 10px;margin-bottom:6px;font-size:.8rem}
+  .ability-preview-description{font-size:.85rem;line-height:1.4}
 }
 .equipment-choice{display:grid;gap:5px;width:100%;padding:10px 12px;margin:3px 0;text-align:left;white-space:normal;background:var(--field)}
 .equipment-choice[aria-current="true"]{border-color:var(--accent)}
@@ -196,7 +203,8 @@ td label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:i
 .element-pip-dark{color:#8963b0}
 .element-pip-all{background:linear-gradient(90deg,#f16b61,#ca8550,#70b477,#7fb9ed,#cba9ef);background-clip:text;color:transparent}
 .ability-tooltip{display:none;position:fixed;z-index:5;width:min(44vw,620px);max-height:min(calc(100vh - 20px),560px);overflow:auto;overscroll-behavior:contain;padding:14px 16px;border:1px solid var(--control-border);border-radius:9px;background:var(--panel);color:var(--text);box-shadow:0 8px 24px #0008}
-.action-row:is(:hover,:focus-within) .ability-tooltip{display:block}
+@media(min-width:851px) and (hover:hover){.action-row:is(:hover,:focus-within) .ability-tooltip{display:block}}
+@media(max-width:850px), (hover:none){.action-row.show-ability-info .ability-tooltip{display:block;cursor:pointer}}
 .stat-tooltip{display:none;position:fixed;z-index:5;width:max-content;max-width:calc(100vw - 20px);padding:10px 12px;border:1px solid var(--control-border);border-radius:7px;background:var(--panel);color:var(--accent);box-shadow:0 8px 24px #0008;font-size:.85rem;line-height:1.45;pointer-events:none}
 .stat-tooltip header{color:var(--text);font-weight:700;font-size:1rem}
 .stat-box:is(:hover,:focus-within) .stat-tooltip{display:block}
@@ -220,7 +228,18 @@ thead th,.status-table thead th{background:var(--subheader)}
 .status-group-neutral th{background:var(--line);color:var(--text)}
 .site-footer{background:var(--field);text-align:center;color:var(--muted);padding:18px 0 25px;border-top:1px solid var(--line);font-size:.85rem;line-height:1.55}
 .site-footer a{color:var(--accent)}
-@media(max-width:850px){.shell{padding-inline:14px}.settings-grid,.build-grid{grid-template-columns:1fr}}
+@media(max-width:850px){
+  .shell{padding-inline:14px}
+  .settings-grid,.build-grid{grid-template-columns:minmax(0,1fr)}
+  .build-grid{gap:0}
+  .build-grid>div,.build-grid>aside{display:contents}
+  [aria-labelledby="identity-heading"]{grid-row:1}
+  [aria-labelledby="stats-and-jp-heading"]{grid-row:2}
+  [aria-labelledby="equipment-heading"]{grid-row:3}
+  [aria-labelledby="jobs-heading"]{grid-row:4}
+  [aria-labelledby="actions-heading"]{grid-row:5}
+  [aria-labelledby="zodiac-heading"]{grid-row:6}
+}
 @media(max-width:850px){.ability-tooltip{width:min(calc(100vw - 24px),620px)}}
 @media(max-width:540px){.heading{display:grid;align-items:start}.roster{grid-template-columns:repeat(2,1fr)}.mast-inner{height:60px}.summary{gap:12px;padding-inline:10px}}
 @media(max-width:540px){.summary.has-issues{flex-wrap:wrap}.issue-indicators{flex-wrap:wrap}.issue-sprite{width:27px;height:35px}}
@@ -1000,7 +1019,7 @@ function masterGuide(guide) {
 
 
 // Update each version only when explicitly requested.
-const workshopVersion='1.1.0';
+const workshopVersion='1.1.1';
 const arenaModVersion='1.49a';
 document.querySelector('#arena-version').textContent=`FFT Arena ${arenaModVersion}`;
 document.querySelector('#workshop-version').textContent=`Arena Team Workshop v${workshopVersion}`;
@@ -1008,6 +1027,7 @@ document.querySelector('#workshop-version').textContent=`Arena Team Workshop v${
 const screen=document.querySelector('#screen'), status=document.querySelector('#status'), nav=document.querySelector('#navigation');
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pages=['Team Builder','Cached Team List','Settings','Import / Export','Memory Card','Zodiac Reference','Status Effects'];
+const mobileControls=window.matchMedia('(max-width:850px), (hover:none)');
 const gearFields=new Set(['right','left','head','body','accessory']);
 const pickerFields=new Set([...gearFields,'reaction','support','movement']);
 const actionElementPips=new Map([
@@ -1161,7 +1181,7 @@ function start(engine,data,bundledTeams,art,reference) {
     const row=e.target.closest('.action-row,.stat-box');
     if(row)placeAbilityTooltip(row);
   });
-  const repositionAbilityTooltips=()=>screen.querySelectorAll(':is(.action-row,.stat-box):is(:hover,:focus-within)').forEach(placeAbilityTooltip);
+  const repositionAbilityTooltips=()=>screen.querySelectorAll('.action-row:is(:hover,:focus-within,.show-ability-info), .stat-box:is(:hover,:focus-within)').forEach(placeAbilityTooltip);
   window.addEventListener('resize',repositionAbilityTooltips);
   window.addEventListener('scroll',repositionAbilityTooltips,{passive:true});
   const notice=()=> {
@@ -1250,6 +1270,7 @@ function start(engine,data,bundledTeams,art,reference) {
           ${stats.length?`<dl>${stats.filter(([,text])=>text).map(([field,text])=>
             `<dt>${field}</dt><dd>${esc(text)}</dd>`).join('')}</dl>`:''}
           <p class="ability-preview-description">${esc(description)}</p></div>`;
+        preview.scrollTop=0;
       };
       for(const type of ['pointerover','focusin'])dialog.addEventListener(type,event=>{
         const choice=event.target.closest('[data-choice-id]');
@@ -1290,7 +1311,8 @@ function start(engine,data,bundledTeams,art,reference) {
     dialog.showModal();
     const selected=dialog.querySelector('[aria-current="true"]')??dialog.querySelector('[data-choice-id]');
     const list=dialog.querySelector('.equipment-options');
-    (gear?dialog.querySelector('input[type="search"]'):selected).focus({preventScroll:true});
+    const focusTarget=gear&&!mobileControls.matches?dialog.querySelector('input[type="search"]'):selected;
+    focusTarget.focus({preventScroll:true});
     list.scrollTop+=selected.getBoundingClientRect().top-list.getBoundingClientRect().top-
       (list.clientHeight-selected.offsetHeight)/2;
   }
@@ -1651,7 +1673,15 @@ function start(engine,data,bundledTeams,art,reference) {
       const selector='[data-edit="'+key+'"]';
       const previous=screen.querySelector(selector);
       render();
-      if(previous===el) screen.querySelector(selector)?.focus();
+      if(previous===el){
+        const replacement=screen.querySelector(selector);
+        replacement?.focus();
+        if(type==='action'&&value&&mobileControls.matches&&replacement){
+          const row=replacement.closest('.action-row');
+          row.classList.add('show-ability-info');
+          placeAbilityTooltip(row);
+        }
+      }
     }
   });
   document.addEventListener('input',e=>{
@@ -1659,6 +1689,12 @@ function start(engine,data,bundledTeams,art,reference) {
     if(e.target.id==='profile-name')profileName=e.target.value;
   });
   document.addEventListener('click',async e=>{
+    if(mobileControls.matches){
+      const openRow=screen.querySelector('.show-ability-info');
+      if(openRow&&(e.target.closest('.ability-tooltip')||!openRow.contains(e.target))){
+        openRow.classList.remove('show-ability-info');
+      }
+    }
     const el=e.target.closest('[data-action]');
     if(!el||el.disabled)return;
     const [action,arg]=el.dataset.action.split('.');
