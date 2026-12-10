@@ -97,8 +97,11 @@ summary{cursor:pointer}
 .ability-preview-card dd{margin:0;overflow-wrap:anywhere}
 .ability-preview-description{font-size:.9rem;line-height:1.5;white-space:pre-line}
 @media(max-width:600px){
-  .ability-picker .equipment-picker-body{flex-direction:column-reverse}
-  .ability-preview{flex:0 1 auto;max-height:35vh;padding:10px 10px 0}
+  .equipment-dialog{height:min(82vh,760px);height:min(82dvh,760px)}
+  .equipment-dialog-head{flex:none}
+  .ability-picker .equipment-picker-body{display:grid;grid-template-rows:minmax(0,2fr) minmax(0,3fr);grid-template-columns:minmax(0,1fr)}
+  .ability-picker .ability-preview{grid-row:1;grid-column:1;min-height:0;padding:10px 10px 0}
+  .ability-picker .equipment-options{grid-row:2;grid-column:1}
 }
 .equipment-choice{display:grid;gap:5px;width:100%;padding:10px 12px;margin:3px 0;text-align:left;white-space:normal;background:var(--field)}
 .equipment-choice[aria-current="true"]{border-color:var(--gold)}
