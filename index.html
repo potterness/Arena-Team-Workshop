@@ -100,25 +100,19 @@ summary{cursor:pointer}
 .equipment-picker-body{display:flex;flex:1;min-height:0}
 .equipment-options{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 10px 10px}
 .ability-picker{width:min(790px,calc(100vw - 24px))}
-.ability-preview{flex:0 0 55%;min-width:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px 12px 4px}
-.ability-preview-card{padding:16px;border:1px solid var(--line);border-radius:9px;background:var(--field)}
-.ability-preview-card h3{margin:5px 0 12px;color:var(--text);font:600 1.3rem Georgia,serif;letter-spacing:0;text-transform:none}
-.ability-preview-card dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:0 0 12px;font-size:.86rem}
-.ability-preview-card dt{font-weight:650;color:var(--accent)}
-.ability-preview-card dd{margin:0;overflow-wrap:anywhere}
-.ability-preview-description{font-size:.9rem;line-height:1.5;white-space:pre-line}
 @media(max-width:600px){
   .equipment-dialog{height:min(82vh,760px);height:min(82dvh,760px)}
   .equipment-dialog-head{flex:none}
-  .ability-picker{height:min(94vh,760px);height:min(94dvh,760px);max-height:none}
-  .ability-picker .equipment-picker-body{flex-direction:column}
-  .ability-picker .ability-preview{order:-1;flex:0 1 auto;min-height:0;max-height:65%;padding:8px 10px 4px}
-  .ability-picker .equipment-options{min-height:min(105px,36%)}
-  .ability-preview-card{padding:10px 12px}
-  .ability-preview-card h3{margin:3px 0 6px;font-size:1.15rem}
-  .ability-preview-card dl{gap:3px 10px;margin-bottom:6px;font-size:.8rem}
-  .ability-preview-description{font-size:.85rem;line-height:1.4}
 }
+.ability-picker{height:min(82vh,760px);height:min(82dvh,760px)}
+.ability-picker .equipment-dialog-head{flex:none}
+.ability-picker .equipment-choice-heading strong{font-size:1.15rem;overflow-wrap:anywhere}
+.ability-choice-details{display:grid;gap:6px;font-size:.85rem;font-weight:400;line-height:1.4;color:var(--muted)}
+.ability-choice-meta{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;border-top:1px solid var(--line);padding-top:5px;overflow-wrap:anywhere}
+.ability-choice-meta b{color:var(--accent);font-weight:700}
+.ability-choice-meta>span:nth-child(2){text-align:right;color:var(--accent);font-size:.95rem;font-weight:700}
+.ability-choice-trigger{grid-column:1/-1}
+.ability-choice-details em{white-space:pre-line;overflow-wrap:anywhere}
 .equipment-choice{display:grid;gap:5px;width:100%;padding:10px 12px;margin:3px 0;text-align:left;white-space:normal;background:var(--field)}
 .equipment-choice[aria-current="true"]{border-color:var(--accent)}
 .equipment-choice[hidden]{display:none}
@@ -133,10 +127,11 @@ summary{cursor:pointer}
 .equipment-choice[aria-disabled="true"]{color:var(--muted);cursor:default}
 .equipment-choice-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .equipment-choice-heading small{color:var(--accent)}
-.equipment-type{color:var(--muted);font-size:.8rem;font-weight:400}
+.equipment-type{color:var(--accent);font-size:.8rem;font-weight:400}
+.equipment-type + .equipment-details{border-top:1px solid var(--line);padding-top:5px}
 .equipment-details{display:grid;gap:4px;font-size:.82rem;font-weight:400}
 .equipment-details>span{display:grid;grid-template-columns:minmax(8ch,10rem) minmax(0,1fr);gap:8px;overflow-wrap:anywhere}
-.equipment-details b{color:var(--muted);font-weight:600}
+.equipment-details b{color:var(--muted);font-weight:700}
 .vitals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:8px;margin:10px 0;max-width:550px}
 .vital-bar{position:relative;container-type:inline-size}
 .vital-bar img{display:block;width:100%;height:auto}
@@ -1234,8 +1229,18 @@ function start(engine,data,bundledTeams,art,reference) {
       ${id===current?'aria-current="true" autofocus':''}${disabled?' aria-disabled="true"':''}><span class="equipment-choice-heading">
       <strong>${esc(name)}</strong>${id===current?`<small>${disabled?'Current · unavailable':gear?'Equipped':'Selected'}</small>`:''}</span>${details}</button>`;
     const items=choices.map(item=>{
-      const details=gear?reference.equipmentDetails(item.id):null;
-      const damage=gear?engine.rightHandDamage({right:item.id}):null;
+      if(!gear){
+        const details=reference.slottedAbility(item.id);
+        return entry(item.id,item.name,`<span class="ability-choice-details">
+          ${details?`<span class="ability-choice-meta">
+            <span><b>Job</b> ${esc(details.job)}</span><span>JP Cost ${esc(details.jp)}</span>
+            ${details.trigger?`<span class="ability-choice-trigger"><b>Trigger</b> ${esc(details.trigger)}</span>`:''}
+          </span>`:''}
+          <em>${esc(details?.description||'No description is listed in the Master Guide.')}</em>
+        </span>`);
+      }
+      const details=reference.equipmentDetails(item.id);
+      const damage=engine.rightHandDamage({right:item.id});
       const values=damage?[['Damage',damage.formula],...(details?.fields??[])]:details?.fields??[];
       return entry(item.id,item.name,`${details?`<span class="equipment-type">${esc(details.type)}</span>`:''}
         ${values.length?`<span class="equipment-details">${values.map(([name,value])=>`<span><b>${esc(name)}</b><span>${esc(value)}</span></span>`).join('')}</span>`:''}`);
@@ -1251,8 +1256,7 @@ function start(engine,data,bundledTeams,art,reference) {
       </div>`:''}
       <div class="equipment-picker-body"><div class="equipment-options">${entry(null,emptyLabel)}
         ${items}
-        ${gear?'<p class="equipment-no-match" hidden>No matching equipment.</p>':''}</div>
-        ${gear?'':'<aside class="ability-preview" aria-label="Ability details" aria-live="polite"></aside>'}</div>`;
+        ${gear?'<p class="equipment-no-match" hidden>No matching equipment.</p>':''}</div></div>`;
     if(gear){
       const normalize=name=>name.toLowerCase().replace(/[^a-z0-9]/g,'');
       const search=dialog.querySelector('input[type="search"]');
@@ -1276,32 +1280,6 @@ function start(engine,data,bundledTeams,art,reference) {
       };
       search.addEventListener('input',filterChoices);
       dialog.querySelector('.equipment-filters')?.addEventListener('change',filterChoices);
-    }else{
-      const preview=dialog.querySelector('.ability-preview');
-      const names=new Map(choices.map(item=>[item.id,item.name]));
-      let previewId;
-      const showAbility=value=>{
-        if(value===previewId)return;
-        previewId=value;
-        const id=Number(value),details=value===''?null:reference.slottedAbility(id);
-        const name=value===''?'No ability':names.get(id);
-        const stats=details?[
-          ['Job',details.job],['JP Cost',details.jp],['Trigger',details.trigger]
-        ]:[];
-        const description=details?.description||(value===''?
-          'Choose an ability to fill this slot.':'No description is listed in the Master Guide.');
-        preview.innerHTML=`<div class="ability-preview-card">
-          <p class="kicker">${esc(details?.type||label)}</p><h3>${esc(name)}</h3>
-          ${stats.length?`<dl>${stats.filter(([,text])=>text).map(([field,text])=>
-            `<dt>${field}</dt><dd>${esc(text)}</dd>`).join('')}</dl>`:''}
-          <p class="ability-preview-description">${esc(description)}</p></div>`;
-        preview.scrollTop=0;
-      };
-      for(const type of ['pointerover','focusin'])dialog.addEventListener(type,event=>{
-        const choice=event.target.closest('[data-choice-id]');
-        if(choice)showAbility(choice.dataset.choiceId);
-      });
-      showAbility(names.has(current)?String(current):'');
     }
     const isBackdrop=event=>{
       if(event.target!==dialog)return false;
@@ -1345,7 +1323,7 @@ function start(engine,data,bundledTeams,art,reference) {
     const focusTarget=gear&&!mobileControls.matches?dialog.querySelector('input[type="search"]'):selected;
     focusTarget.focus({preventScroll:true});
     list.scrollTop+=selected.getBoundingClientRect().top-list.getBoundingClientRect().top-
-      (list.clientHeight-selected.offsetHeight)/2;
+      Math.max(0,list.clientHeight-selected.offsetHeight)/2;
   }
   document.addEventListener('contextmenu',event=>{
     if(!choiceDialog?.open)return;
