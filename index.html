@@ -245,6 +245,12 @@ thead th,.status-table thead th{background:var(--subheader)}
 @media(max-width:540px){.summary.has-issues{flex-wrap:wrap}.issue-indicators{flex-wrap:wrap}.issue-sprite{width:27px;height:35px}}
 
 
+#jp-bar{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;height:calc(1em + 8px);padding:4px 12px;border:0;background:#232323;color:white;z-index:1000;pointer-events:none;font-size:1rem;line-height:1;font-variant-numeric:tabular-nums}
+#jp-bar:not([hidden]){display:flex;align-items:center;justify-content:space-between}
+#jp-bar>span:only-child{margin-inline:auto}
+#jp-bar.over-cap{background:#be3737}
+body:has(#jp-bar:not([hidden])){padding-bottom:calc(1rem + 8px)}
+
 </style>
   
 </head>
@@ -255,6 +261,7 @@ thead th,.status-table thead th{background:var(--subheader)}
     <main id="screen" tabindex="-1"><p>Loading Arena data…</p></main>
     <p id="status" class="status" role="status" aria-live="polite"></p>
   </div>
+  <div id="jp-bar" hidden aria-live="polite"></div>
   <footer class="site-footer">
     <div class="shell">
       <div id="workshop-version"></div>
@@ -1019,7 +1026,7 @@ function masterGuide(guide) {
 
 
 // Update each version only when explicitly requested.
-const workshopVersion='1.1.1';
+const workshopVersion='1.2.1';
 const arenaModVersion='1.49a';
 document.querySelector('#arena-version').textContent=`FFT Arena ${arenaModVersion}`;
 document.querySelector('#workshop-version').textContent=`Arena Team Workshop v${workshopVersion}`;
@@ -1184,8 +1191,26 @@ function start(engine,data,bundledTeams,art,reference) {
   const repositionAbilityTooltips=()=>screen.querySelectorAll('.action-row:is(:hover,:focus-within,.show-ability-info), .stat-box:is(:hover,:focus-within)').forEach(placeAbilityTooltip);
   window.addEventListener('resize',repositionAbilityTooltips);
   window.addEventListener('scroll',repositionAbilityTooltips,{passive:true});
+  const teamJP=()=>team.units.reduce((sum,member)=>sum+engine.jp(member,rules(),team.units[0]),0);
+  const jpBar=document.querySelector('#jp-bar');
+  function updateJPBar(){
+    jpBar.hidden=page!==pages[0];
+    if(jpBar.hidden)return;
+    const {D18:unitCap,teamCapEnabled,teamCap}=rules();
+    const used=engine.jp(team.units[unit],rules(),team.units[0]);
+    const total=teamCapEnabled?teamJP():0;
+    jpBar.classList.toggle('over-cap',used>unitCap||(teamCapEnabled&&total>teamCap));
+    jpBar.replaceChildren();
+    const tally=(label,value,cap)=>{
+      const span=document.createElement('span');
+      span.textContent=label+' JP '+value.toLocaleString()+' / '+cap.toLocaleString();
+      jpBar.append(span);
+    };
+    tally('Unit',used,unitCap);
+    if(teamCapEnabled)tally('Team',total,teamCap);
+  }
   const notice=()=> {
-    const total=team.units.reduce((n,u)=>n+engine.jp(u,rules(),team.units[0]),0);
+    const total=teamJP();
     const errors=engine.validationIssues(team,rules());
     const affected=[...new Set(errors.flatMap(issue=>issue.units))].sort((a,b)=>a-b);
     return `<section class="summary${errors.length?' has-issues':''}"><div><span>TEAM JP</span><strong>${total.toLocaleString()}${rules().teamCapEnabled?' / '+rules().teamCap.toLocaleString():''}</strong></div>
@@ -1309,6 +1334,12 @@ function start(engine,data,bundledTeams,art,reference) {
     choiceDialog=dialog;
     document.body.append(dialog);
     dialog.showModal();
+    // Place the tally above the native modal backdrop while the picker is open.
+    if(jpBar.showPopover){
+      jpBar.setAttribute('popover','manual');
+      jpBar.showPopover();
+      dialog.addEventListener('close',()=>jpBar.removeAttribute('popover'),{once:true});
+    }
     const selected=dialog.querySelector('[aria-current="true"]')??dialog.querySelector('[data-choice-id]');
     const list=dialog.querySelector('.equipment-options');
     const focusTarget=gear&&!mobileControls.matches?dialog.querySelector('input[type="search"]'):selected;
@@ -1322,6 +1353,7 @@ function start(engine,data,bundledTeams,art,reference) {
     choiceDialog.close();
   });
   function refreshNotice(){
+    updateJPBar();
     const summary=screen.querySelector('#team-summary');
     const open=summary.querySelector('details')?.open;
     summary.innerHTML=notice();
@@ -1581,6 +1613,7 @@ function start(engine,data,bundledTeams,art,reference) {
       </table></div></section>`;
   }
   function render(){
+    updateJPBar();
     nav.innerHTML=pages.map((name,i)=>`<button data-action="page.${i}" ${page===name?'aria-current="page"':''}>${name}</button>`).join('');
     screen.innerHTML=[builder,bank,settings,exchange,cards,zodiacReferencePage,statusEffectsPage][pages.indexOf(page)]();
   }
