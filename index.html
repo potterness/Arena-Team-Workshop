@@ -69,6 +69,9 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;margin:0}
 .unit-tile>span,.unit-tile>strong,.unit-tile>small{grid-column:1}
 .roster-sprite{grid-area:1/2/span 3;justify-self:end;align-self:center;width:42px;height:50px;object-fit:contain;image-rendering:pixelated}
 .unit-tile strong,.unit-tile small{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:850px), (hover:none){
+  .unit-tile strong,.unit-tile small{white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip}
+}
 .unit-tile[aria-pressed="false"]{background:#101923}
 .unit-tile[aria-pressed="false"]:hover{background:var(--field)}
 .unit-tile[aria-pressed="true"]{border-color:var(--accent);background:#303944}
@@ -149,7 +152,7 @@ summary{cursor:pointer}
 .zodiac-reference-icon{width:28px;height:28px;object-fit:contain}
 .zodiac-tooltip{display:none;position:absolute;z-index:2;top:100%;left:50%;transform:translateX(-50%);width:max-content;max-width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);box-shadow:0 4px 12px #0008;pointer-events:none}
 .zodiac-tooltip span,.zodiac-tooltip strong{display:block}
-.zodiac-reference-item:is(:hover,:focus) .zodiac-tooltip{display:block}
+.zodiac-reference-item:not([data-tooltip-offscreen]):is(:hover,:focus) .zodiac-tooltip{display:block}
 .zodiac-teammates{margin:0;padding-left:20px}
 .compat-good,.compat-best{color:#a3e0a5}
 .compat-bad,.compat-worst{color:#ff9b91}
@@ -212,7 +215,7 @@ td label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:i
 }
 .stat-tooltip{display:none;position:fixed;z-index:5;width:max-content;max-width:calc(100vw - 20px);padding:10px 12px;border:1px solid var(--control-border);border-radius:7px;background:var(--panel);color:var(--accent);box-shadow:0 8px 24px #0008;font-size:.85rem;line-height:1.45;pointer-events:none}
 .stat-tooltip header{color:var(--text);font-weight:700;font-size:1rem}
-.stat-box:is(:hover,:focus-within) .stat-tooltip{display:block}
+.stat-box:not([data-tooltip-offscreen]):is(:hover,:focus-within) .stat-tooltip{display:block}
 .evasion-tooltip{text-align:left;white-space:normal}
 .evasion-tooltip-heading{display:block;color:var(--text);font-weight:700;font-size:1rem}
 .evasion-tooltip-list [role="listitem"]{display:block}
@@ -1221,13 +1224,33 @@ function start(engine,data,bundledTeams,art,reference) {
     popup.style.left=clamp(preferredLeft,width-popup.offsetWidth)+'px';
     popup.style.top=clamp(preferredTop,visibleBottom-popupHeight)+'px';
   }
+  const tooltipAnchor='.action-row,.stat-box,.zodiac-reference-item';
+  function updateTooltip(anchor){
+    const statOrZodiac=anchor.matches('.stat-box,.zodiac-reference-item');
+    if(statOrZodiac){
+      let outside=false;
+      if(mobileControls.matches){
+        const rect=anchor.getBoundingClientRect(), viewport=window.visualViewport;
+        const top=viewport?.offsetTop??0, left=viewport?.offsetLeft??0;
+        const right=left+(viewport?.width??document.documentElement.clientWidth);
+        const viewportBottom=top+(viewport?.height??document.documentElement.clientHeight);
+        const bottom=jpBar.hidden?viewportBottom:Math.min(viewportBottom,jpBar.getBoundingClientRect().top);
+        outside=rect.bottom<=top||rect.top>=bottom||rect.right<=left||rect.left>=right;
+      }
+      anchor.toggleAttribute('data-tooltip-offscreen',outside);
+      if(outside)return;
+    }
+    if(!anchor.matches('.zodiac-reference-item'))placeAbilityTooltip(anchor);
+  }
   for(const event of ['pointerover','focusin'])document.addEventListener(event,e=>{
-    const row=e.target.closest('.action-row,.stat-box');
-    if(row)placeAbilityTooltip(row);
+    const anchor=e.target.closest(tooltipAnchor);
+    if(anchor)updateTooltip(anchor);
   });
-  const repositionAbilityTooltips=()=>screen.querySelectorAll('.action-row:is(:hover,:focus-within), .stat-box:is(:hover,:focus-within)').forEach(placeAbilityTooltip);
-  window.addEventListener('resize',repositionAbilityTooltips);
-  window.addEventListener('scroll',repositionAbilityTooltips,{passive:true});
+  const updateVisibleTooltips=()=>screen.querySelectorAll(`:is(${tooltipAnchor}):is(:hover,:focus-within,[data-tooltip-offscreen])`).forEach(updateTooltip);
+  window.addEventListener('resize',updateVisibleTooltips);
+  window.addEventListener('scroll',updateVisibleTooltips,{passive:true});
+  window.visualViewport?.addEventListener('resize',updateVisibleTooltips);
+  window.visualViewport?.addEventListener('scroll',updateVisibleTooltips,{passive:true});
   const teamJP=()=>team.units.reduce((sum,member)=>sum+engine.jp(member,rules(),team.units[0]),0);
   function updateJPBar(){
     jpBar.hidden=page!==pages[0];
