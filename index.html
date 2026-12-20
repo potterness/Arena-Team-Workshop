@@ -197,8 +197,10 @@ td label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:i
 .element-pip-holy{color:#a5a39c}
 .element-pip-dark{color:#8963b0}
 .element-pip-all{background:linear-gradient(90deg,#f16b61,#ca8550,#70b477,#7fb9ed,#cba9ef);background-clip:text;color:transparent}
-.ability-tooltip{display:none;position:fixed;z-index:5;width:min(44vw,620px);max-height:min(calc(100vh - 20px),560px);overflow:auto;overscroll-behavior:contain;padding:14px 16px;border:1px solid var(--control-border);border-radius:9px;background:var(--panel);color:var(--text);box-shadow:0 8px 24px #0008}
-@media(min-width:851px) and (hover:hover){.action-row:is(:hover,:focus-within) .ability-tooltip{display:block}}
+.ability-tooltip{display:none;position:fixed;z-index:5;width:min(44vw,620px);max-height:min(var(--tooltip-max-height,calc(100vh - 20px)),560px);overflow:auto;overscroll-behavior:contain;padding:14px 16px;border:1px solid var(--control-border);border-radius:9px;background:var(--panel);color:var(--text);box-shadow:0 8px 24px #0008}
+@media(min-width:851px) and (hover:hover){
+  .action-row:is(:hover:not(.tooltip-hover-dismissed),:focus-within:not(.tooltip-focus-dismissed)) .ability-tooltip{display:block}
+}
 .action-info-button{display:none}
 .action-info-dialog .equipment-dialog-head{flex:none}
 .action-info-content{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 16px 14px}
@@ -628,7 +630,8 @@ function arena(data,reference) {
     }
     dupe(u=>['right','left','head','body','accessory'].map(k=>u[k]),rules.D9,id=>byId(items,id)?.name??id);
     dupe(u=>[u.job],rules.D10,id=>display('job',id));
-    dupe(u=>[u.job?jobSkill(u.job):null,u.secondary],rules.D11,id=>byId(skills,id)?.name??id);
+    // Count occupied Job and Secondary slots against one shared skillset limit.
+    dupe(u=>[u.job?jobSkill(u.job)||null:null,u.secondary||null],rules.D11,id=>display('secondary',id));
     dupe(u=>rules.D14?unitAbilities(u):['reaction','support','movement'].map(k=>u[k]),rules.D13,id=>byId(abilities,id)?.name??id);
     dupe(u=>actionGroups(u).flatMap(g=>u.learned[g.job]??[]),rules.D12,id=>byId(abilities,id)?.name??id);
     return errors;
@@ -975,7 +978,7 @@ function masterGuide(guide) {
     const sources=[];
     for(const [slot,label] of Object.entries({right:'Right hand',left:'Left hand',head:'Head',body:'Body',accessory:'Accessory'})){
       const item=equipment.get(unit[slot]);
-      if(item) for(const field of item.fields) sources.push([field,`${label} · ${item.name}`]);
+      if(item) for(const field of item.fields) sources.push([field,`${label}: ${item.name}`]);
     }
     for(const slot of ['reaction','support','movement']){
       const ability=slottedAbilities.get(unit[slot]);
@@ -1030,7 +1033,7 @@ function masterGuide(guide) {
 
 
 // Update each version only when explicitly requested.
-const workshopVersion='1.3.1';
+const workshopVersion='1.4.1';
 const arenaModVersion='1.49a';
 document.querySelector('#arena-version').textContent=`FFT Arena ${arenaModVersion}`;
 document.querySelector('#workshop-version').textContent=`Arena Team Workshop v${workshopVersion}`;
@@ -1192,18 +1195,31 @@ function start(engine,data,bundledTeams,art,reference) {
     document.body.append(dialog);
     dialog.showModal();
   }
+  const jpBar=document.querySelector('#jp-bar');
+  let hoverDismissedActionRow;
+  function restoreActionHover(){
+    hoverDismissedActionRow?.classList.remove('tooltip-hover-dismissed');
+    hoverDismissedActionRow=null;
+  }
+  document.addEventListener('pointermove',e=>{
+    // The rebuilt row may miss pointerleave if the pointer moves away before it is hit-tested.
+    if(hoverDismissedActionRow&&!hoverDismissedActionRow.contains(e.target))restoreActionHover();
+  });
   function placeAbilityTooltip(row){
     const popup=row.querySelector('.ability-tooltip,.stat-tooltip');
     if(!popup?.offsetWidth)return;
     const anchor=row.getBoundingClientRect(),width=document.documentElement.clientWidth;
     const height=document.documentElement.clientHeight,margin=10;
+    const visibleBottom=jpBar.hidden?height:Math.min(height,jpBar.getBoundingClientRect().top);
+    const bottom=visibleBottom-margin;
+    popup.style.setProperty('--tooltip-max-height',Math.max(0,bottom-margin)+'px');
     const side=anchor.left-popup.offsetWidth>=margin;
-    const popupHeight=popup.offsetHeight;
-    const preferredTop=side?anchor.top:anchor.bottom+popupHeight<=height-margin?anchor.bottom:anchor.top-popupHeight;
+    const popupHeight=popup.getBoundingClientRect().height;
+    const preferredTop=side?anchor.top:anchor.bottom+popupHeight<=bottom?anchor.bottom:anchor.top-popupHeight;
     const preferredLeft=side?anchor.left-popup.offsetWidth:anchor.right-popup.offsetWidth;
     const clamp=(value,max)=>Math.max(margin,Math.min(value,max-margin));
     popup.style.left=clamp(preferredLeft,width-popup.offsetWidth)+'px';
-    popup.style.top=clamp(preferredTop,height-popupHeight)+'px';
+    popup.style.top=clamp(preferredTop,visibleBottom-popupHeight)+'px';
   }
   for(const event of ['pointerover','focusin'])document.addEventListener(event,e=>{
     const row=e.target.closest('.action-row,.stat-box');
@@ -1213,7 +1229,6 @@ function start(engine,data,bundledTeams,art,reference) {
   window.addEventListener('resize',repositionAbilityTooltips);
   window.addEventListener('scroll',repositionAbilityTooltips,{passive:true});
   const teamJP=()=>team.units.reduce((sum,member)=>sum+engine.jp(member,rules(),team.units[0]),0);
-  const jpBar=document.querySelector('#jp-bar');
   function updateJPBar(){
     jpBar.hidden=page!==pages[0];
     if(jpBar.hidden)return;
@@ -1253,7 +1268,7 @@ function start(engine,data,bundledTeams,art,reference) {
     dialog.setAttribute('aria-labelledby','equipment-picker-title');
     const entry=(id,name,details='',disabled=false)=>`<button type="button" class="equipment-choice" data-choice-id="${id??''}"
       ${id===current?'aria-current="true" autofocus':''}${disabled?' aria-disabled="true"':''}><span class="equipment-choice-heading">
-      <strong>${esc(name)}</strong>${id===current?`<small>${disabled?'Current · unavailable':gear?'Equipped':'Selected'}</small>`:''}</span>${details}</button>`;
+      <strong>${esc(name)}</strong>${id===current?`<small>${disabled?'Current: unavailable':gear?'Equipped':'Selected'}</small>`:''}</span>${details}</button>`;
     const items=choices.map(item=>{
       if(!gear){
         const details=reference.slottedAbility(item.id);
@@ -1405,11 +1420,11 @@ function start(engine,data,bundledTeams,art,reference) {
     </span>`;
     const effectRow=(id,label,sources,pip='')=>`<li class="stat-box" tabindex="0" aria-describedby="${id}">
       ${esc(label)} ${pip}${sourceTooltip(id,label,sources)}</li>`;
-    const weaponName=slot=>`${slot==='right'?'Right':'Left'} hand · ${engine.display(slot,u[slot])}`;
-    const powerSources=['right','left'].filter(slot=>combat[slot]).map(slot=>`${weaponName(slot)} · ${combat[slot].power} WP`);
+    const weaponName=slot=>`${slot==='right'?'Right':'Left'} hand: ${engine.display(slot,u[slot])}`;
+    const powerSources=['right','left'].filter(slot=>combat[slot]).map(slot=>`${weaponName(slot)}: ${combat[slot].power} WP`);
     const weaponEvasion=combat.right?.evasion??0;
     const evasionSources=combat.right?[
-      `${weaponName('right')} · ${combat.right.baseEvasion}%${combat.right.baseEvasion!==weaponEvasion?` → ${weaponEvasion}%`:''}`,
+      `${weaponName('right')}: ${combat.right.baseEvasion}%${combat.right.baseEvasion!==weaponEvasion?` → ${weaponEvasion}%`:''}`,
       combat.weaponGuard?(rules().D40?'Weapon evasion enabled by the ruleset':'Weapon evasion enabled by Dual Wield'):'Weapon evasion inactive'
     ]:['No right-hand weapon equipped'];
     const statValue=key=>stats[key]?.total??'&mdash;';
@@ -1451,7 +1466,7 @@ function start(engine,data,bundledTeams,art,reference) {
       </div></section>
       <div id="team-summary">${notice()}</div>
       <div class="roster" aria-label="Team units">${team.units.map((member,index)=>`<button class="unit-tile ${index===unit?'selected':''}" data-action="unit.${index}" aria-pressed="${index===unit}">
-        <span>UNIT ${index+1}</span><strong>${esc(member.name||'Unnamed unit')}</strong><small>${esc(engine.display('job',member.job)||'Choose a job')} · ${engine.jp(member,rules(),team.units[0])} JP</small>${sprite(member,'roster-sprite')}</button>`).join('')}</div>
+        <span>UNIT ${index+1}</span><strong>${esc(member.name||'Unnamed unit')}</strong><small>${esc(engine.display('job',member.job)||'Choose a job')}: ${engine.jp(member,rules(),team.units[0])} JP</small>${sprite(member,'roster-sprite')}</button>`).join('')}</div>
       <div class="build-grid"><div><section class="panel" aria-labelledby="identity-heading">
         <div class="panel-head"><h2 id="identity-heading">Identity</h2>${button('Clear Unit','clear-unit','primary')}</div>
         <div class="unit-name">${detail(fields.slice(0,1))}</div>${detailRow(1,3)}${detailRow(3,5)}
@@ -1473,7 +1488,7 @@ function start(engine,data,bundledTeams,art,reference) {
               <div class="stat-box" tabindex="0" aria-describedby="weapon-power-tooltip">WP<b>${combat.left?`${combat.right?.power??'&mdash;'} / ${combat.left.power}`:combat.right?.power??'&mdash;'}</b>
                 ${sourceTooltip('weapon-power-tooltip','Weapon Power',powerSources.length?powerSources:['No weapon equipped'])}</div>
               <div class="stat-box" tabindex="0" aria-describedby="weapon-evasion-tooltip">W-EV<b>${weaponEvasion}%</b>
-                ${sourceTooltip('weapon-evasion-tooltip',`Weapon Evasion · ${weaponEvasion}%`,evasionSources,combat.abandonMultiplier)}</div>
+                ${sourceTooltip('weapon-evasion-tooltip',`Weapon Evasion: ${weaponEvasion}%`,evasionSources,combat.abandonMultiplier)}</div>
             </div>
             ${damage?`<p class="weapon-formula"><strong><span class="damage-label">Damage (${esc(damage.category)})</span>:</strong> <code>${esc(damage.formula)}</code></p>`:''}
           </div>
@@ -1487,14 +1502,14 @@ function start(engine,data,bundledTeams,art,reference) {
                   const sources=combat.evasionSources[index][column];
                   const empty=[index?'No class magical evasion':'No job selected','No shield equipped','No accessory equipped'][column];
                   const bullets=sources.map(({name,slot,base,amount})=>{
-                    const hand=slot?`${slot==='right'?'Right':'Left'} hand · `:'';
+                    const hand=slot?`${slot==='right'?'Right':'Left'} hand: `:'';
                     const percent=base===amount?`${amount}%`:`${base}% → ${amount}%`;
-                    return `<span role="listitem">• ${hand}${esc(name)} · ${percent}</span>`;
+                    return `<span role="listitem">• ${hand}${esc(name)}: ${percent}</span>`;
                   }).join('');
                   return `<td><span class="stat-box" tabindex="0" aria-describedby="${id}">${value}%
                     <span class="stat-tooltip evasion-tooltip" id="${id}" role="tooltip">
                       ${combat.abandonMultiplier!==null?`<strong>[Abandon]x${combat.abandonMultiplier}</strong>`:''}
-                      <span class="evasion-tooltip-heading">${index?'Magical':'Physical'} ${kind} Evasion · ${value}%</span>
+                      <span class="evasion-tooltip-heading">${index?'Magical':'Physical'} ${kind} Evasion: ${value}%</span>
                       <span class="evasion-tooltip-list" role="list">${bullets||`<span role="listitem">• ${empty}</span>`}</span>
                     </span></span></td>`;
                 }).join('')}</tr>`).join('')}</tbody>
@@ -1517,7 +1532,7 @@ function start(engine,data,bundledTeams,art,reference) {
         <div class="panel-head"><h2 id="actions-heading">Actions</h2></div>
         ${groups.length?groups.map(g=>{
           const slot=g.job===u.job?(engine.jobSkill(g.job)===u.secondary?'Primary and Secondary':'Primary'):'Secondary';
-          return `<fieldset class="action-set"><legend>${slot} &middot; ${esc(g.skill||g.name)}</legend>${g.actions.length?g.actions.map(a=>abilityChoice(a,g,u)).join(''):'<p>No selectable actions.</p>'}</fieldset>`;
+          return `<fieldset class="action-set"><legend>${slot}: ${esc(g.skill||g.name)}</legend>${g.actions.length?g.actions.map(a=>abilityChoice(a,g,u)).join(''):'<p>No selectable actions.</p>'}</fieldset>`;
         }).join(''):'<p>Choose a job or secondary skillset.</p>'}
       </section></aside></div>`;
   }
@@ -1572,7 +1587,7 @@ function start(engine,data,bundledTeams,art,reference) {
       `<div class="build-grid"><section class="panel"><h2>Import a team</h2>${field('Open a TXT file','<input id="text-file" type="file" accept=".txt,text/plain">')}
       <label><span>Or paste team text</span><textarea id="team-text" rows="12">${esc(importSource)}</textarea></label>
       <div class="actions">${button('Preview Import','preview','primary')}</div>
-      ${preview?`<h3>${esc(teamLabel(preview.team))}</h3><ol>${preview.team.units.map(u=>`<li>${esc(u.name||'Unnamed')} · ${esc(engine.display('job',u.job)||'Unknown job')}</li>`).join('')}</ol>
+      ${preview?`<h3>${esc(teamLabel(preview.team))}</h3><ol>${preview.team.units.map(u=>`<li>${esc(u.name||'Unnamed')}: ${esc(engine.display('job',u.job)||'Unknown job')}</li>`).join('')}</ol>
       ${preview.issues.length?'<h3>Lines needing review</h3><ul>'+preview.issues.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>':''}
       ${button('Open in Builder','apply-import')}</div>`:''}</section>
       <section class="panel"><h2>Export current team</h2><p>${esc(teamLabel(team))}</p>
@@ -1617,6 +1632,7 @@ function start(engine,data,bundledTeams,art,reference) {
       </table></div></section>`;
   }
   function render(){
+    restoreActionHover();
     updateJPBar();
     nav.innerHTML=pages.map((name,i)=>`<button data-action="page.${i}" ${page===name?'aria-current="page"':''}>${name}</button>`).join('');
     screen.innerHTML=[builder,bank,settings,exchange,cards,zodiacReferencePage,statusEffectsPage][pages.indexOf(page)]();
@@ -1709,10 +1725,24 @@ function start(engine,data,bundledTeams,art,reference) {
     if(['team','palette','unit','action'].includes(type)){
       const selector='[data-edit="'+key+'"]';
       const previous=screen.querySelector(selector);
+      const hovered=type==='action'&&el.closest('.action-row').matches(':hover');
       render();
       if(previous===el){
         const replacement=screen.querySelector(selector);
-        replacement?.focus();
+        if(!replacement)return;
+        if(type==='action'){
+          const row=replacement.closest('.action-row');
+          if(hovered){
+            hoverDismissedActionRow=row;
+            row.classList.add('tooltip-hover-dismissed');
+            row.addEventListener('pointerleave',()=>{
+              if(hoverDismissedActionRow===row)restoreActionHover();
+            },{once:true});
+          }
+          row.classList.add('tooltip-focus-dismissed');
+          replacement.addEventListener('blur',()=>row.classList.remove('tooltip-focus-dismissed'),{once:true});
+        }
+        replacement.focus();
       }
     }
   });
